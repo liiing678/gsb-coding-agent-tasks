@@ -1686,7 +1686,7 @@ static SpvReflectResult ParseDecorations(SpvReflectPrvParser* p_parser) {
         uint32_t constant_id = 0;
         CHECKED_READU32(p_parser, word_offset, constant_id);
         SpvReflectPrvNode* p_constant_node = FindNode(p_parser, constant_id);
-        if (IsNotNull(p_constant_node) && (p_constant_node->op == SpvOpConstant)) {
+        if (IsNotNull(p_constant_node) && (p_constant_node->op == SpvOpConstant || IsSpecConstant(p_constant_node))) {
           CHECKED_READU32(p_parser, p_constant_node->word_offset + 3, p_target_decorations->array_stride);
         }
       } break;
@@ -1766,7 +1766,7 @@ static SpvReflectResult ParseDecorations(SpvReflectPrvParser* p_parser) {
         uint32_t constant_id = 0;
         CHECKED_READU32(p_parser, word_offset, constant_id);
         SpvReflectPrvNode* p_constant_node = FindNode(p_parser, constant_id);
-        if (IsNotNull(p_constant_node) && (p_constant_node->op == SpvOpConstant)) {
+        if (IsNotNull(p_constant_node) && (p_constant_node->op == SpvOpConstant || IsSpecConstant(p_constant_node))) {
           CHECKED_READU32(p_parser, p_constant_node->word_offset + 3, p_target_decorations->offset.value);
           p_target_decorations->offset.word_offset = word_offset;
         }
@@ -4640,9 +4640,6 @@ static SpvReflectResult ParseSpecConstants(SpvReflectPrvParser* p_parser, SpvRef
           // If being used for a OpSpecConstantComposite (ex. LocalSizeId), there won't be a name
           p_spec_constant->name = target_node->name;
 
-          // During external specialization, Boolean values are true if non-zero and false if zero.
-          static uint32_t true_value = 1;
-          static uint32_t false_value = 0;
           switch (target_node->op) {
             default:
               // Unexpected, since Spec states:
@@ -4651,15 +4648,26 @@ static SpvReflectResult ParseSpecConstants(SpvReflectPrvParser* p_parser, SpvRef
               return SPV_REFLECT_RESULT_ERROR_SPIRV_INVALID_INSTRUCTION;
             case SpvOpSpecConstantTrue:
               p_spec_constant->default_value_size = sizeof(uint32_t);
-              p_spec_constant->default_value = &true_value;
+              p_spec_constant->default_value = malloc(sizeof(uint32_t));
+              if (IsNotNull(p_spec_constant->default_value)) {
+                *(uint32_t*)p_spec_constant->default_value = 1;
+              }
               break;
             case SpvOpSpecConstantFalse:
               p_spec_constant->default_value_size = sizeof(uint32_t);
-              p_spec_constant->default_value = &false_value;
+              p_spec_constant->default_value = malloc(sizeof(uint32_t));
+              if (IsNotNull(p_spec_constant->default_value)) {
+                *(uint32_t*)p_spec_constant->default_value = 0;
+              }
               break;
             case SpvOpSpecConstant:
               p_spec_constant->default_value_size = (target_node->word_count - 3) * sizeof(uint32_t);
-              p_spec_constant->default_value = p_parser->spirv_code + target_node->word_offset + 3;
+              p_spec_constant->default_value = malloc(p_spec_constant->default_value_size);
+              if (IsNotNull(p_spec_constant->default_value)) {
+                memcpy(p_spec_constant->default_value,
+                       p_parser->spirv_code + target_node->word_offset + 3,
+                       p_spec_constant->default_value_size);
+              }
               break;
           }
           p_spec_constant->type_description = FindType(p_module, target_node->result_type_id);
@@ -5137,6 +5145,10 @@ void spvReflectDestroyShaderModule(SpvReflectShaderModule* p_module) {
   SafeFree(p_module->graph_entry_points);
   SafeFree(p_module->capabilities);
   SafeFree(p_module->entry_points);
+  // Free deep-copied specialization constant default values
+  for (uint32_t i = 0; i < p_module->spec_constant_count; ++i) {
+    SafeFree(p_module->spec_constants[i].default_value);
+  }
   SafeFree(p_module->spec_constants);
 
   // Push constants

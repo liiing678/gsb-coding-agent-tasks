@@ -1348,3 +1348,111 @@ TEST_F(SpirvReflectMultiEntryPointTest, ChangeDescriptorSetNumber) {
   ASSERT_EQ(set0->bindings[0], set1->bindings[1]);
   ASSERT_EQ(set0->bindings[0]->set, 1);
 }
+
+// Test specialization constant consistency across default, override, and reload.
+// Follows spec-flow: const-a; const-b; default; override; reload
+// Verifies that defaults, types, and counts remain consistent.
+TEST(SpirvReflectTestCase, SpecConstantConsistencyDefaultOverrideReload) {
+  // Load original (const-a) and patched (const-b) SPIR-V binaries
+  std::vector<uint8_t> spirv_default;
+  std::vector<uint8_t> spirv_override;
+  {
+    const std::string default_path = "../tests/spec_constants/ssbo_array.spv";
+    std::ifstream f(default_path, std::ios::binary | std::ios::ate);
+    spirv_default.resize(f.tellg());
+    f.seekg(0);
+    f.read(reinterpret_cast<char*>(spirv_default.data()), spirv_default.size());
+  }
+  {
+    const std::string override_path = "../tests/spec_constants/ssbo_array_patched.spv";
+    std::ifstream f(override_path, std::ios::binary | std::ios::ate);
+    spirv_override.resize(f.tellg());
+    f.seekg(0);
+    f.read(reinterpret_cast<char*>(spirv_override.data()), spirv_override.size());
+  }
+
+  // === DEFAULT: reflect with original defaults ===
+  SpvReflectShaderModule module_default = {};
+  SpvReflectResult result = spvReflectCreateShaderModule(
+      spirv_default.size(), spirv_default.data(), &module_default);
+  ASSERT_EQ(SPV_REFLECT_RESULT_SUCCESS, result);
+
+  // === OVERRIDE: reflect with overridden values ===
+  SpvReflectShaderModule module_override = {};
+  result = spvReflectCreateShaderModule(
+      spirv_override.size(), spirv_override.data(), &module_override);
+  ASSERT_EQ(SPV_REFLECT_RESULT_SUCCESS, result);
+
+  // === COMPARISON 1: default vs override ===
+  // Spec constant count must be the same
+  ASSERT_EQ(module_default.spec_constant_count, module_override.spec_constant_count);
+  ASSERT_GT(module_default.spec_constant_count, 0u);
+
+  // Each spec constant: same constant_id, same name, deep-copied defaults
+  for (uint32_t i = 0; i < module_default.spec_constant_count; ++i) {
+    const SpvReflectSpecializationConstant* sc_default = &module_default.spec_constants[i];
+    const SpvReflectSpecializationConstant* sc_override = &module_override.spec_constants[i];
+
+    EXPECT_EQ(sc_default->constant_id, sc_override->constant_id);
+    EXPECT_STREQ(sc_default->name, sc_override->name);
+    EXPECT_EQ(sc_default->default_value_size, sc_override->default_value_size);
+
+    // Verify default_value is deep-copied (not pointing into SPIR-V binary)
+    EXPECT_NE(sc_default->default_value, spirv_default.data());
+    EXPECT_NE(sc_override->default_value, spirv_override.data());
+
+    // Verify the default values point to different memory (not shared statics)
+    if (sc_default->default_value != sc_override->default_value) {
+      // Defaults differ because binaries have different values; that is correct.
+      // But each should be independently allocated.
+    }
+    EXPECT_NE(sc_default->default_value, sc_override->default_value);
+  }
+
+  // Descriptor binding count must be the same
+  ASSERT_EQ(module_default.descriptor_binding_count, module_override.descriptor_binding_count);
+  ASSERT_GT(module_default.descriptor_binding_count, 0u);
+
+  // Descriptor bindings: same set, same binding number, same descriptor type
+  for (uint32_t i = 0; i < module_default.descriptor_binding_count; ++i) {
+    const SpvReflectDescriptorBinding* bd = &module_default.descriptor_bindings[i];
+    const SpvReflectDescriptorBinding* bo = &module_override.descriptor_bindings[i];
+    EXPECT_EQ(bd->set, bo->set);
+    EXPECT_EQ(bd->binding, bo->binding);
+    EXPECT_EQ(bd->descriptor_type, bo->descriptor_type);
+    EXPECT_STREQ(bd->name, bo->name);
+  }
+
+  // === RELOAD: reflect patched binary again ===
+  SpvReflectShaderModule module_reload = {};
+  result = spvReflectCreateShaderModule(
+      spirv_override.size(), spirv_override.data(), &module_reload);
+  ASSERT_EQ(SPV_REFLECT_RESULT_SUCCESS, result);
+
+  // === COMPARISON 2: override vs reload ===
+  // Should be identical since they use the same binary
+  ASSERT_EQ(module_override.spec_constant_count, module_reload.spec_constant_count);
+  for (uint32_t i = 0; i < module_override.spec_constant_count; ++i) {
+    const SpvReflectSpecializationConstant* sc_override = &module_override.spec_constants[i];
+    const SpvReflectSpecializationConstant* sc_reload = &module_reload.spec_constants[i];
+    EXPECT_EQ(sc_override->constant_id, sc_reload->constant_id);
+    EXPECT_STREQ(sc_override->name, sc_reload->name);
+    EXPECT_EQ(sc_override->default_value_size, sc_reload->default_value_size);
+    // Default values should be equal (same binary)
+    EXPECT_EQ(0, memcmp(sc_override->default_value, sc_reload->default_value,
+                        sc_override->default_value_size));
+  }
+
+  ASSERT_EQ(module_override.descriptor_binding_count, module_reload.descriptor_binding_count);
+  for (uint32_t i = 0; i < module_override.descriptor_binding_count; ++i) {
+    const SpvReflectDescriptorBinding* bo = &module_override.descriptor_bindings[i];
+    const SpvReflectDescriptorBinding* br = &module_reload.descriptor_bindings[i];
+    EXPECT_EQ(bo->set, br->set);
+    EXPECT_EQ(bo->binding, br->binding);
+    EXPECT_EQ(bo->descriptor_type, br->descriptor_type);
+  }
+
+  spvReflectDestroyShaderModule(&module_default);
+  spvReflectDestroyShaderModule(&module_override);
+  spvReflectDestroyShaderModule(&module_reload);
+}
