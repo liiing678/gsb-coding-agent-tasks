@@ -58,6 +58,10 @@ export class Arc implements SegmentProperties {
       fractionLength = this.length
     }
 
+    if (this.length === 0) {
+      return { x: this.x0, y: this.y0 }
+    }
+
     const position = pointOnEllipticalArc(
       { x: this.x0, y: this.y0 },
       this.rx,
@@ -73,6 +77,10 @@ export class Arc implements SegmentProperties {
   }
 
   public getTangentAtLength = (fractionLength: number): Point => {
+    if (this.length === 0) {
+      return { x: 0, y: 0 }
+    }
+
     if (fractionLength < 0) {
       fractionLength = 0
     } else if (fractionLength > this.length) {
@@ -147,8 +155,11 @@ const pointOnEllipticalArc = (
 
   // If rx = 0 or ry = 0 then this arc is treated as a straight line segment joining the endpoints.
   if (rx === 0 || ry === 0) {
-    // return this.pointOnLine(p0, p1, t);
-    return { x: 0, y: 0, ellipticalArcAngle: 0 } // Check if angle is correct
+    return {
+      x: p0.x + t * (p1.x - p0.x),
+      y: p0.y + t * (p1.y - p0.y),
+      ellipticalArcAngle: 0
+    }
   }
 
   // Following "Conversion from endpoint to center parameterization"

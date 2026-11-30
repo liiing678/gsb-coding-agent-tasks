@@ -329,4 +329,51 @@ describe('Point at', () => {
     properties = new SVGPathProperties('M 1,1 l 0 0')
     assert.deepEqual(properties.getPointAtLength(0), { x: 1, y: 1 })
   })
+
+  test('Degenerate arc: rx=0 with different endpoints treated as straight line', function (test) {
+    const properties = new SVGPathProperties('M 100 100 A 0 30 0 0 1 200 200')
+    const totalLen = properties.getTotalLength()
+    assert.strictEqual(inDelta(totalLen, 141.42, 0.1), true, 'length should be straight-line distance')
+    assert.deepEqual(properties.getPointAtLength(0), { x: 100, y: 100 })
+    assert.deepEqual(properties.getPointAtLength(totalLen), { x: 200, y: 200 })
+  })
+
+  test('Degenerate arc: start=end, rx=0 returns start point with zero tangent', function (test) {
+    const properties = new SVGPathProperties('M 300 200 A 0 0 0 0 0 300 200')
+    assert.strictEqual(properties.getTotalLength(), 0)
+    assert.deepEqual(properties.getPointAtLength(0), { x: 300, y: 200 })
+    assert.deepEqual(properties.getTangentAtLength(0), { x: 0, y: 0 })
+  })
+
+  test('Degenerate arc: normal arc + degenerate arc + line — full vs split consistency', function (test) {
+    // Full path: normal arc, degenerate arc (start=end, rx=0), line
+    const full = new SVGPathProperties('M 100 100 A 50 50 0 0 1 300 200 A 0 0 0 0 0 300 200 L 400 200')
+
+    // Split reads
+    const split1 = new SVGPathProperties('M 100 100 A 50 50 0 0 1 300 200')
+    const split2 = new SVGPathProperties('M 300 200 A 0 0 0 0 0 300 200 L 400 200')
+
+    // Full path: sample start and end
+    const fullStart = full.getPointAtLength(0)
+    const fullEnd = full.getPointAtLength(full.getTotalLength())
+    assert.ok(inDelta(fullStart.x, 100, 1e-10) && inDelta(fullStart.y, 100, 1e-10), "full start at (100,100)")
+    assert.deepEqual(fullEnd, { x: 400, y: 200 })
+
+    // Split1 (normal arc) end should match full path at normal arc boundary
+    const fullParts = full.getParts()
+    const arcEndLen = fullParts[0].length
+    const fullAtArcEnd = full.getPointAtLength(arcEndLen)
+    const split1End = split1.getPointAtLength(split1.getTotalLength())
+    assert.ok(inDelta(fullAtArcEnd.x, split1End.x, 1e-6), 'full arc end x matches split1 end x')
+    assert.ok(inDelta(fullAtArcEnd.y, split1End.y, 1e-6), 'full arc end y matches split1 end y')
+
+    // Tangents should also match at the arc boundary
+    const fullTanAtArcEnd = full.getTangentAtLength(arcEndLen)
+    const split1TanEnd = split1.getTangentAtLength(split1.getTotalLength())
+    assert.ok(inDelta(fullTanAtArcEnd.x, split1TanEnd.x, 1e-6), 'full arc end tangent x matches split1')
+    assert.ok(inDelta(fullTanAtArcEnd.y, split1TanEnd.y, 1e-6), 'full arc end tangent y matches split1')
+
+    // Split2 end should match full end
+    assert.deepEqual(split2.getPointAtLength(split2.getTotalLength()), fullEnd)
+  })
 })
