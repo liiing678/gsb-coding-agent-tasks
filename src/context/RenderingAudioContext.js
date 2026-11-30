@@ -34,6 +34,8 @@ class RenderingAudioContext extends BaseAudioContext {
 
     defineProp(this, "_format", { sampleRate, channels: numberOfChannels, bitDepth, float: floatingPoint });
     defineProp(this, "_rendered", []);
+    defineProp(this, "_remainder", null);
+    defineProp(this, "_currentTime", 0);
   }
 
   /**
@@ -58,12 +60,19 @@ class RenderingAudioContext extends BaseAudioContext {
   }
 
   /**
+   * @return {number}
+   */
+  get currentTime() {
+    return this._currentTime;
+  }
+
+  /**
    * @param {number|string} time
    */
   processTo(time) {
     time = toAudioTime(time);
 
-    const duration = time - this.currentTime;
+    const duration = time - this._currentTime;
 
     /* istanbul ignore next */
     if (duration <= 0) {
@@ -72,19 +81,61 @@ class RenderingAudioContext extends BaseAudioContext {
 
     const impl = this._impl;
     const blockSize = impl.blockSize;
-    const iterations = Math.ceil(duration * this.sampleRate / blockSize);
-    const bufferLength = blockSize * iterations;
     const numberOfChannels = this._format.channels;
-    const buffers = nmap(numberOfChannels, () => new Float32Array(bufferLength));
+    const sampleRate = this.sampleRate;
+    let neededFrames = Math.round(duration * sampleRate);
+    const buffers = nmap(numberOfChannels, () => new Float32Array(neededFrames));
+    let writeOffset = 0;
 
-    impl.changeState(RUNNING);
+    if (this._remainder !== null) {
+      const remainderLen = this._remainder[0].length;
 
-    for (let i = 0; i < iterations; i++) {
-      impl.process(buffers, i * blockSize);
+      if (remainderLen <= neededFrames) {
+        for (let ch = 0; ch < numberOfChannels; ch++) {
+          buffers[ch].set(this._remainder[ch], 0);
+        }
+        writeOffset = remainderLen;
+        neededFrames -= remainderLen;
+        this._remainder = null;
+      } else {
+        for (let ch = 0; ch < numberOfChannels; ch++) {
+          buffers[ch].set(this._remainder[ch].subarray(0, neededFrames), 0);
+          this._remainder[ch] = this._remainder[ch].subarray(neededFrames);
+        }
+        this._rendered.push(buffers);
+        this._currentTime = time;
+        impl.changeState(SUSPENDED);
+        return;
+      }
+    }
+
+    if (neededFrames > 0) {
+      const iterations = Math.ceil(neededFrames / blockSize);
+      const totalFrames = blockSize * iterations;
+      const tempBuffers = nmap(numberOfChannels, () => new Float32Array(totalFrames));
+
+      impl.changeState(RUNNING);
+
+      for (let i = 0; i < iterations; i++) {
+        impl.process(tempBuffers, i * blockSize);
+      }
+
+      for (let ch = 0; ch < numberOfChannels; ch++) {
+        buffers[ch].set(tempBuffers[ch].subarray(0, neededFrames), writeOffset);
+      }
+
+      if (totalFrames > neededFrames) {
+        const excess = totalFrames - neededFrames;
+
+        this._remainder = nmap(numberOfChannels, () => new Float32Array(excess));
+        for (let ch = 0; ch < numberOfChannels; ch++) {
+          this._remainder[ch].set(tempBuffers[ch].subarray(neededFrames, totalFrames), 0);
+        }
+      }
     }
 
     this._rendered.push(buffers);
-
+    this._currentTime = time;
     impl.changeState(SUSPENDED);
   }
 
@@ -93,8 +144,13 @@ class RenderingAudioContext extends BaseAudioContext {
    */
   exportAsAudioData() {
     const numberOfChannels = this._format.channels;
-    const length = this._rendered.reduce((length, buffers) => length + buffers[0].length, 0);
+    let length = this._rendered.reduce((length, buffers) => length + buffers[0].length, 0);
     const sampleRate = this._format.sampleRate;
+
+    if (this._remainder !== null) {
+      length += this._remainder[0].length;
+    }
+
     const channelData = nmap(numberOfChannels, () => new Float32Array(length));
     const audioData = { numberOfChannels, length, sampleRate, channelData };
 
@@ -106,6 +162,12 @@ class RenderingAudioContext extends BaseAudioContext {
       }
       offset += buffers[0].length;
     });
+
+    if (this._remainder !== null) {
+      for (let ch = 0; ch < numberOfChannels; ch++) {
+        channelData[ch].set(this._remainder[ch], offset);
+      }
+    }
 
     return audioData;
   }
