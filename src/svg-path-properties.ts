@@ -317,7 +317,24 @@ export default class SVGPathProperties implements Properties {
       i--
     }
     i++
-    return { fraction: fractionLength - this.partial_lengths[i - 1], i }
+    // Null segments (M commands) have zero length. If the binary search
+    // lands on one, skip to the nearest non-null drawing segment.
+    if (this.functions[i] === null) {
+      let j = i
+      // Walk backward to find the previous drawing segment.
+      while (j > 0 && this.functions[j] === null) {
+        j--
+      }
+      if (this.functions[j] !== null) {
+        i = j
+      } else {
+        // All entries from 0..i are null M's; walk forward instead.
+        while (i < this.functions.length && this.functions[i] === null) {
+          i++
+        }
+      }
+    }
+    return { fraction: fractionLength - (i > 0 ? this.partial_lengths[i - 1] : 0), i }
   }
 
   public getTotalLength = () => {
@@ -330,10 +347,11 @@ export default class SVGPathProperties implements Properties {
 
     if (functionAtPart) {
       return functionAtPart.getPointAtLength(fractionPart.fraction)
-    } else if (this.initial_point) {
+    }
+    if (this.initial_point) {
       return this.initial_point
     }
-    throw new Error('Wrong function at this part.')
+    return { x: 0, y: 0 }
   }
 
   public getTangentAtLength = (fractionLength: number) => {
@@ -341,10 +359,11 @@ export default class SVGPathProperties implements Properties {
     const functionAtPart = this.functions[fractionPart.i]
     if (functionAtPart) {
       return functionAtPart.getTangentAtLength(fractionPart.fraction)
-    } else if (this.initial_point) {
+    }
+    if (this.initial_point) {
       return { x: 0, y: 0 }
     }
-    throw new Error('Wrong function at this part.')
+    return { x: 0, y: 0 }
   }
 
   public getPropertiesAtLength = (fractionLength: number) => {
@@ -352,7 +371,8 @@ export default class SVGPathProperties implements Properties {
     const functionAtPart = this.functions[fractionPart.i]
     if (functionAtPart) {
       return functionAtPart.getPropertiesAtLength(fractionPart.fraction)
-    } else if (this.initial_point) {
+    }
+    if (this.initial_point) {
       return {
         x: this.initial_point.x,
         y: this.initial_point.y,
@@ -360,7 +380,11 @@ export default class SVGPathProperties implements Properties {
         tangentY: 0
       }
     }
-    throw new Error('Wrong function at this part.')
+    return { x: 0, y: 0, tangentX: 0, tangentY: 0 }
+  }
+
+  public getSegmentIndexAtLength = (fractionLength: number) => {
+    return this.getPartAtLength(fractionLength).i
   }
 
   public getParts = () => {

@@ -115,6 +115,9 @@ class _svgPathProperties {
    * console.log(parts[0].length); // 100 (length of first segment)
    * ```
    */
+  public getSegmentIndexAtLength = (fractionLength: number) =>
+    this.inst.getSegmentIndexAtLength(fractionLength)
+
   public getParts = () => this.inst.getParts()
 }
 
