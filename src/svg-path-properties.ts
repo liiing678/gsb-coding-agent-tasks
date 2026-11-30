@@ -21,6 +21,7 @@ export default class SVGPathProperties implements Properties {
       if (parsed[i][0] === 'M') {
         cur = [parsed[i][1], parsed[i][2]]
         ringStart = [cur[0], cur[1]]
+       prevPoint = [cur[0], cur[1]]
         this.functions.push(null)
         if (i === 0) {
           this.initial_point = { x: parsed[i][1], y: parsed[i][2] }
@@ -28,6 +29,7 @@ export default class SVGPathProperties implements Properties {
       } else if (parsed[i][0] === 'm') {
         cur = [parsed[i][1] + cur[0], parsed[i][2] + cur[1]]
         ringStart = [cur[0], cur[1]]
+       prevPoint = [cur[0], cur[1]]
         this.functions.push(null)
         // lineTo
       } else if (parsed[i][0] === 'L') {
