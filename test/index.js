@@ -4,6 +4,7 @@ if (process.env['GITHUB_ACTIONS'] === 'true') Error.stackTraceLimit = 0
 require('./destroy-bound-buffer')
 require('./flatten')
 require('./context-loss')
+require('./buffer-context-loss-preserve')
 require('./constructor')
 require('./projection')
 require('./projection-lines')
