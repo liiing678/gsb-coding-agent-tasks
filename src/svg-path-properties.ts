@@ -317,7 +317,26 @@ export default class SVGPathProperties implements Properties {
       i--
     }
     i++
-    return { fraction: fractionLength - this.partial_lengths[i - 1], i }
+    let fraction = fractionLength - this.partial_lengths[i - 1]
+
+    while (i < this.functions.length && this.functions[i] === null) {
+      i++
+    }
+
+    if (i < this.functions.length) {
+      const segLen = this.partial_lengths[i] - this.partial_lengths[i - 1]
+      if (fraction === segLen && i + 1 < this.functions.length && this.functions[i + 1] === null) {
+        i++
+        while (i < this.functions.length && this.functions[i] === null) {
+          i++
+        }
+        if (i < this.functions.length) {
+          fraction = 0
+        }
+      }
+    }
+
+    return { fraction, i }
   }
 
   public getTotalLength = () => {

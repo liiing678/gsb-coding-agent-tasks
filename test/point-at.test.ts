@@ -248,12 +248,12 @@ describe('Point at', () => {
 
     properties = new SVGPathProperties('M100,100L200,100 M300,100L400,100')
     assert.deepEqual(properties.getPointAtLength(0), { x: 100, y: 100 })
-    assert.deepEqual(properties.getPointAtLength(100), { x: 200, y: 100 })
+    assert.deepEqual(properties.getPointAtLength(100), { x: 300, y: 100 })
     assert.deepEqual(properties.getPointAtLength(200), { x: 400, y: 100 })
     assert.deepEqual(properties.getPointAtLength(200), properties.getPointAtLength(500))
     properties = new SVGPathProperties('M100,100 L101,100 M200,0 M500,600 M0,0L1,0L1,1L0,1Z')
     assert.deepEqual(properties.getPointAtLength(0), { x: 100, y: 100 })
-    assert.deepEqual(properties.getPointAtLength(1), { x: 101, y: 100 })
+    assert.deepEqual(properties.getPointAtLength(1), { x: 0, y: 0 })
     assert.deepEqual(properties.getPointAtLength(2), { x: 1, y: 0 })
   })
 
@@ -328,5 +328,42 @@ describe('Point at', () => {
 
     properties = new SVGPathProperties('M 1,1 l 0 0')
     assert.deepEqual(properties.getPointAtLength(0), { x: 1, y: 1 })
+  })
+
+  test('getPointAtLength consistency with getParts at contour seams', function (test) {
+    // Path with two contours separated by an M command that moves the cursor.
+    // The seam is at position 100 — the boundary between the two draw segments.
+    const path = 'M0,0L100,0 M102,0L202,0'
+    const props = new SVGPathProperties(path)
+    const parts = props.getParts()
+
+    // Verify total length matches sum of parts
+    const sumParts = parts.reduce((s, p) => s + p.length, 0)
+    assert.strictEqual(sumParts, props.getTotalLength(),
+      'sum of part lengths must equal total length')
+
+    // Three positions: before seam, at seam, after seam
+    const beforeSeam = props.getPointAtLength(99.99)
+    const atSeam = props.getPointAtLength(100)
+    const afterSeam = props.getPointAtLength(100.01)
+
+    // Before the seam: should match Part 0's internal computation
+    const part0Point = parts[0].getPointAtLength(99.99)
+    assert.deepEqual(beforeSeam, part0Point,
+      'before seam must agree with Part 0 getPointAtLength')
+
+    // At the seam: should match Part 1's start (not Part 0's end)
+    assert.deepEqual(atSeam, parts[1].start,
+      'at seam must match Part 1 start for getParts consistency')
+    assert.strictEqual(atSeam.x, 102)
+    assert.strictEqual(atSeam.y, 0)
+
+    // After the seam: should match Part 1's internal computation
+    const part1Point = parts[1].getPointAtLength(0.01)
+    assert.deepEqual(afterSeam, part1Point,
+      'after seam must agree with Part 1 getPointAtLength')
+
+    // No jump: at-seam and after-seam should be on the same contour
+    assert.strictEqual(atSeam.y, afterSeam.y, 'y must stay on same contour line')
   })
 })
