@@ -32,37 +32,45 @@ const ScriptProcessorNodeDSP = {
 
   dspProcess() {
     const blockSize = this.blockSize;
+    const bufferSize = this._bufferSize;
     const quantumStartFrame = this.context.currentSampleFrame;
-    const quantumEndFrame = quantumStartFrame + blockSize;
     const inputs = this.inputs[0].bus.getChannelData();
     const outputs = this.outputs[0].bus.getMutableData();
     const inputChannelData = this._inputChannelData;
     const outputChannelData = this._outputChannelData;
     const numberOfInputChannels = inputs.length;
     const numberOfOutputChannels = outputs.length;
-    const copyFrom = this._writeIndex;
-    const copyTo = copyFrom + blockSize;
 
-    for (let ch = 0; ch < numberOfInputChannels; ch++) {
-      inputChannelData[ch].set(inputs[ch], copyFrom);
-    }
-    for (let ch = 0; ch < numberOfOutputChannels; ch++) {
-      outputs[ch].set(outputChannelData[ch].subarray(copyFrom, copyTo));
-    }
+    let offset = 0;
 
-    this._writeIndex += blockSize;
+    while (offset < blockSize) {
+      const remaining = blockSize - offset;
+      const spaceInBuffer = bufferSize - this._writeIndex;
+      const chunkSize = Math.min(remaining, spaceInBuffer);
+      const copyFrom = this._writeIndex;
+      const copyTo = copyFrom + chunkSize;
 
-    if (this._writeIndex === this._bufferSize) {
-      const playbackTime = quantumEndFrame / this.sampleRate;
+      for (let ch = 0; ch < numberOfInputChannels; ch++) {
+        inputChannelData[ch].set(inputs[ch].subarray(offset, offset + chunkSize), copyFrom);
+      }
+      for (let ch = 0; ch < numberOfOutputChannels; ch++) {
+        outputs[ch].set(outputChannelData[ch].subarray(copyFrom, copyTo), offset);
+      }
 
-      this.context.addPostProcess(() => {
+      this._writeIndex += chunkSize;
+      offset += chunkSize;
+
+      if (this._writeIndex === bufferSize) {
+        const playbackTime = (quantumStartFrame + offset) / this.sampleRate;
+
         for (let ch = 0; ch < numberOfOutputChannels; ch++) {
           fill(outputChannelData[ch], 0);
         }
         this._eventItem.playbackTime = playbackTime;
         this.dispatchEvent(this._eventItem);
-      });
-      this._writeIndex = 0;
+
+        this._writeIndex = 0;
+      }
     }
   }
 };
