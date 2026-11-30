@@ -2176,6 +2176,9 @@ void SpvReflectToYaml::WriteDescriptorBinding(std::ostream& os, const SpvReflect
 }
 
 void SpvReflectToYaml::WriteInterfaceVariable(std::ostream& os, const SpvReflectInterfaceVariable& iv, uint32_t indent_level) {
+  if (interface_variable_to_index_.find(&iv) != interface_variable_to_index_.end()) {
+    return;
+  }
   for (uint32_t i = 0; i < iv.member_count; ++i) {
     assert(interface_variable_to_index_.find(&iv.members[i]) == interface_variable_to_index_.end());
     WriteInterfaceVariable(os, iv.members[i], indent_level);
@@ -2366,6 +2369,16 @@ void SpvReflectToYaml::Write(std::ostream& os) {
     for (uint32_t i = 0; i < sm_.output_variable_count; ++i) {
       WriteInterfaceVariableTypes(os, *sm_.output_variables[i], indent_level + 1);
     }
+    // Also write types from all entry points (not just the first)
+    for (uint32_t ep = 0; ep < sm_.entry_point_count; ++ep) {
+      const SpvReflectEntryPoint& e = sm_.entry_points[ep];
+      for (uint32_t i = 0; i < e.input_variable_count; ++i) {
+        WriteInterfaceVariableTypes(os, *e.input_variables[i], indent_level + 1);
+      }
+      for (uint32_t i = 0; i < e.output_variable_count; ++i) {
+        WriteInterfaceVariableTypes(os, *e.output_variables[i], indent_level + 1);
+      }
+    }
     // SPV_EXT_descriptor_heap: register the descriptor element type for every
     // distinct heap access so it gets an anchor in all_type_descriptions.
     for (uint32_t ep = 0; ep < sm_.entry_point_count; ++ep) {
@@ -2407,6 +2420,16 @@ void SpvReflectToYaml::Write(std::ostream& os) {
   }
   for (uint32_t i = 0; i < sm_.output_variable_count; ++i) {
     WriteInterfaceVariable(os, *sm_.output_variables[i], indent_level + 1);
+  }
+  // Also include interface variables from other entry points
+  for (uint32_t ep = 0; ep < sm_.entry_point_count; ++ep) {
+    const SpvReflectEntryPoint& e = sm_.entry_points[ep];
+    for (uint32_t i = 0; i < e.input_variable_count; ++i) {
+      WriteInterfaceVariable(os, *e.input_variables[i], indent_level + 1);
+    }
+    for (uint32_t i = 0; i < e.output_variable_count; ++i) {
+      WriteInterfaceVariable(os, *e.output_variables[i], indent_level + 1);
+    }
   }
 
   // struct SpvReflectShaderModule {
@@ -2531,6 +2554,27 @@ void SpvReflectToYaml::Write(std::ostream& os) {
           os << t3 << "  type_description: *td" << itor->second << std::endl;
         }
       }
+    }
+  }
+
+  // Per-entry-point interface variables.
+  os << "entry_point_interface_variables:" << std::endl;
+  for (uint32_t ep = 0; ep < sm_.entry_point_count; ++ep) {
+    const SpvReflectEntryPoint& e = sm_.entry_points[ep];
+    os << t1 << "- entry: " << SafeString(e.name) << std::endl;
+    os << t1 << "  input_variable_count: " << e.input_variable_count << std::endl;
+    os << t1 << "  input_variables:" << std::endl;
+    for (uint32_t i = 0; i < e.input_variable_count; ++i) {
+      auto itor = interface_variable_to_index_.find(e.input_variables[i]);
+      assert(itor != interface_variable_to_index_.end());
+      os << t3 << "- *iv" << itor->second << " # " << SafeString(e.input_variables[i]->name) << std::endl;
+    }
+    os << t1 << "  output_variable_count: " << e.output_variable_count << std::endl;
+    os << t1 << "  output_variables:" << std::endl;
+    for (uint32_t i = 0; i < e.output_variable_count; ++i) {
+      auto itor = interface_variable_to_index_.find(e.output_variables[i]);
+      assert(itor != interface_variable_to_index_.end());
+      os << t3 << "- *iv" << itor->second << " # " << SafeString(e.output_variables[i]->name) << std::endl;
     }
   }
 

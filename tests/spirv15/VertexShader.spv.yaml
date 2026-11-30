@@ -195,4 +195,14 @@ entry_point_heap_accesses:
     resource_heap_accesses:
     sampler_heap_access_count: 0
     sampler_heap_accesses:
+entry_point_interface_variables:
+  - entry: "vsmain"
+    input_variable_count: 3
+    input_variables:
+      - *iv0 # "in.var.POSITION"
+      - *iv1 # 
+      - *iv2 # 
+    output_variable_count: 1
+    output_variables:
+      - *iv3 # 
 ...

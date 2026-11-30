@@ -633,4 +633,27 @@ entry_point_heap_accesses:
     resource_heap_accesses:
     sampler_heap_access_count: 0
     sampler_heap_accesses:
+entry_point_interface_variables:
+  - entry: "main"
+    input_variable_count: 9
+    input_variables:
+      - *iv0 # 
+      - *iv1 # "in.var.NORMAL"
+      - *iv2 # "in.var.COLOR_1"
+      - *iv3 # "in.var.OPACITY_512"
+      - *iv4 # "in.var.SCALE_987654321"
+      - *iv5 # "in.var.TEXCOORD0"
+      - *iv6 # "in.var.TEXCOORD1"
+      - *iv7 # "in.var.TEXCOORD2"
+      - *iv8 # 
+    output_variable_count: 8
+    output_variables:
+      - *iv9 # "out.var.SV_TARGET0"
+      - *iv10 # "out.var.SV_TARGET1"
+      - *iv11 # "out.var.SV_TARGET2"
+      - *iv12 # "out.var.SV_TARGET3"
+      - *iv13 # "out.var.SV_TARGET4"
+      - *iv14 # "out.var.SV_TARGET5"
+      - *iv15 # "out.var.SV_TARGET6"
+      - *iv16 # "out.var.SV_TARGET7"
 ...

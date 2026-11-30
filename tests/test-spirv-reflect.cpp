@@ -864,6 +864,7 @@ const std::vector<const char*> all_spirv_paths = {
     "../tests/mesh_shader_ext/mesh_shader_ext.task.hlsl.spv",
     "../tests/mesh_shader_ext/mesh_shader_ext.mesh.hlsl.spv",
     "../tests/multi_entrypoint/multi_entrypoint.spv",
+    "../tests/io-flow/io_flow.spv",
     "../tests/push_constants/array_of_matrices.spv",
     "../tests/push_constants/non_zero_block_offset.spv",
     "../tests/push_constants/pointer_in_struct.spv",

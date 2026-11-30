@@ -126,6 +126,24 @@ all_interface_variables:
     format: 98 # VK_FORMAT_R32_UINT
     type_description: *td2
     word_offset: { location: 0 }
+  - &iv1
+    spirv_id: 2
+    name: 
+    location: 4294967295
+    storage_class: 1 # Input
+    semantic: 
+    decoration_flags: 0x00000010 # BUILT_IN 
+    built_in: 6 # InstanceId
+    numeric:
+      scalar: { width: 32, signedness: 0 }
+      vector: { component_count: 0 }
+      matrix: { column_count: 0, row_count: 0, stride: 0 }
+    array: { dims_count: 0, dims: [], stride: 0 }
+    member_count: 0
+    members:
+    format: 98 # VK_FORMAT_R32_UINT
+    type_description: *td2
+    word_offset: { location: 0 }
 module:
   generator: 14 # Google spiregg
   entry_point_name: "ClosestHit0"
@@ -163,4 +181,17 @@ entry_point_heap_accesses:
     resource_heap_accesses:
     sampler_heap_access_count: 0
     sampler_heap_accesses:
+entry_point_interface_variables:
+  - entry: "ClosestHit0"
+    input_variable_count: 1
+    input_variables:
+      - *iv0 # 
+    output_variable_count: 0
+    output_variables:
+  - entry: "AnyHit1"
+    input_variable_count: 1
+    input_variables:
+      - *iv1 # 
+    output_variable_count: 0
+    output_variables:
 ...

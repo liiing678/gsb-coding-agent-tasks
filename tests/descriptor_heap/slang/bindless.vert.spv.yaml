@@ -740,4 +740,19 @@ entry_point_heap_accesses:
     resource_heap_accesses:
     sampler_heap_access_count: 0
     sampler_heap_accesses:
+entry_point_interface_variables:
+  - entry: "main"
+    input_variable_count: 4
+    input_variables:
+      - *iv0 # "input.position"
+      - *iv1 # "input.normal"
+      - *iv2 # 
+      - *iv3 # 
+    output_variable_count: 5
+    output_variables:
+      - *iv4 # "entryPointParam_vertexMain.uv"
+      - *iv5 # "entryPointParam_vertexMain.normal"
+      - *iv6 # "entryPointParam_vertexMain.faceIdx"
+      - *iv7 # "entryPointParam_vertexMain.baseFaceTexIdx"
+      - *iv8 # 
 ...

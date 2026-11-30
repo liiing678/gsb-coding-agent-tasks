@@ -1085,4 +1085,12 @@ entry_point_heap_accesses:
     resource_heap_accesses:
     sampler_heap_access_count: 0
     sampler_heap_accesses:
+entry_point_interface_variables:
+  - entry: "main"
+    input_variable_count: 1
+    input_variables:
+      - *iv0 # "my_input"
+    output_variable_count: 1
+    output_variables:
+      - *iv1 # "my_output"
 ...
