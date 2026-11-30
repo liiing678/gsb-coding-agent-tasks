@@ -2314,12 +2314,15 @@ static SpvReflectResult ParseCapabilities(SpvReflectPrvParser* p_parser, SpvRefl
 static int SortCompareDescriptorBinding(const void* a, const void* b) {
   const SpvReflectDescriptorBinding* p_elem_a = (const SpvReflectDescriptorBinding*)a;
   const SpvReflectDescriptorBinding* p_elem_b = (const SpvReflectDescriptorBinding*)b;
-  int value = (int)(p_elem_a->binding) - (int)(p_elem_b->binding);
+  int value = (int)(p_elem_a->set) - (int)(p_elem_b->set);
   if (value == 0) {
-    // use spirv-id as a tiebreaker to ensure a stable ordering, as they're guaranteed
-    // unique.
-    assert(p_elem_a->spirv_id != p_elem_b->spirv_id);
-    value = (int)(p_elem_a->spirv_id) - (int)(p_elem_b->spirv_id);
+    value = (int)(p_elem_a->binding) - (int)(p_elem_b->binding);
+    if (value == 0) {
+      // use spirv-id as a tiebreaker to ensure a stable ordering, as they're guaranteed
+      // unique.
+      assert(p_elem_a->spirv_id != p_elem_b->spirv_id);
+      value = (int)(p_elem_a->spirv_id) - (int)(p_elem_b->spirv_id);
+    }
   }
   return value;
 }
@@ -3725,7 +3728,6 @@ static SpvReflectResult ParseFunctionParameterAccess(SpvReflectPrvParser* p_pars
     }
   }
 
-  *p_accessed = 0;
   return SPV_REFLECT_RESULT_SUCCESS;
 }
 
