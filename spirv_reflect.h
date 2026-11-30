@@ -39,6 +39,7 @@ VERSION HISTORY
 
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <string.h>
 
 #ifdef _MSC_VER
@@ -1521,6 +1522,26 @@ const SpvReflectBlockVariable* spvReflectGetEntryPointPushConstantBlock(
   const char*                    entry_point,
   SpvReflectResult*              p_result
 );
+
+
+/*! @fn spvReflectBlockVariableRangeOverlap
+ @brief  Checks whether two block variables have overlapping byte ranges
+         in push-constant or descriptor-buffer space.  When multiple
+         blocks share a struct type this can help locate which declaration
+         owns a particular byte interval.
+ @param  p_block_a      First block variable.
+ @param  p_block_b      Second block variable.
+ @param  p_overlap_start If non-NULL and an overlap is detected, receives
+                         the first byte that belongs to both ranges.
+ @param  p_overlap_end   If non-NULL and an overlap is detected, receives
+                         the first byte past the overlapping interval.
+ @return                 true if the ranges overlap, false otherwise.
+*/
+bool spvReflectBlockVariableRangeOverlap(
+  const SpvReflectBlockVariable* p_block_a,
+  const SpvReflectBlockVariable* p_block_b,
+  uint32_t*                      p_overlap_start,
+  uint32_t*                      p_overlap_end);
 
 
 /*! @fn spvReflectChangeDescriptorBindingNumbers

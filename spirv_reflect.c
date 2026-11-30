@@ -2856,6 +2856,7 @@ static uint32_t GetPhysicalPointerStructSize(SpvReflectPrvParser* p_parser, uint
 
 static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p_parser, SpvReflectShaderModule* p_module,
                                                           bool is_parent_root, bool is_parent_aos, bool is_parent_rta,
+                                                          bool filter_by_usage,
                                                           SpvReflectBlockVariable* p_var) {
   if (p_var->member_count == 0) {
     return SPV_REFLECT_RESULT_SUCCESS;
@@ -2915,7 +2916,7 @@ static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p
             p_member_var->size = GetPhysicalPointerStructSize(p_parser, p_member_type->id);
           } else {
             SpvReflectResult result =
-                ParseDescriptorBlockVariableSizes(p_parser, p_module, false, true, is_parent_rta, p_member_var);
+                ParseDescriptorBlockVariableSizes(p_parser, p_module, false, true, is_parent_rta, false, p_member_var);
             if (result != SPV_REFLECT_RESULT_SUCCESS) {
               return result;
             }
@@ -2932,7 +2933,7 @@ static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p
       case SpvOpTypeRuntimeArray: {
         bool is_struct = (p_member_type->type_flags & SPV_REFLECT_TYPE_FLAG_STRUCT) == SPV_REFLECT_TYPE_FLAG_STRUCT;
         if (is_struct) {
-          SpvReflectResult result = ParseDescriptorBlockVariableSizes(p_parser, p_module, false, true, true, p_member_var);
+          SpvReflectResult result = ParseDescriptorBlockVariableSizes(p_parser, p_module, false, true, true, false, p_member_var);
           if (result != SPV_REFLECT_RESULT_SUCCESS) {
             return result;
           }
@@ -2965,7 +2966,7 @@ static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p
           p_member_var->size = GetPhysicalPointerStructSize(p_parser, p_member_type->id);
         } else {
           SpvReflectResult result =
-              ParseDescriptorBlockVariableSizes(p_parser, p_module, false, is_parent_aos, is_parent_rta, p_member_var);
+              ParseDescriptorBlockVariableSizes(p_parser, p_module, false, is_parent_aos, is_parent_rta, false, p_member_var);
           if (result != SPV_REFLECT_RESULT_SUCCESS) {
             return result;
           }
@@ -3002,10 +3003,34 @@ static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p
     bottom_bound = lowest_offset + 1;  // 2 index can't share the same offset
   }
 
-  // Parse padded size using offset difference for all member except for the last entry...
-  for (uint32_t i = 0; i < (p_var->member_count - 1); ++i) {
-    SpvReflectBlockVariable* p_member_var = pp_member_offset_order[i];
-    SpvReflectBlockVariable* p_next_member_var = pp_member_offset_order[i + 1];
+  // When filter_by_usage is set, build a view that only contains used
+  // members.  This prevents the gap computation from crossing into another
+  // block's offset range when two push-constant blocks share a struct type.
+  SpvReflectBlockVariable** pp_work = pp_member_offset_order;
+  uint32_t work_count = p_var->member_count;
+  SpvReflectBlockVariable** pp_filtered = NULL;
+
+  if (filter_by_usage) {
+    uint32_t used = 0;
+    for (uint32_t i = 0; i < p_var->member_count; ++i) {
+      if (!(p_var->members[i].flags & SPV_REFLECT_VARIABLE_FLAGS_UNUSED)) ++used;
+    }
+    if (used > 0 && used < p_var->member_count) {
+      pp_filtered = (SpvReflectBlockVariable**)calloc(used, sizeof(SpvReflectBlockVariable*));
+      if (IsNull(pp_filtered)) { SafeFree(pp_member_offset_order); return SPV_REFLECT_RESULT_ERROR_ALLOC_FAILED; }
+      work_count = 0;
+      for (uint32_t i = 0; i < p_var->member_count; ++i) {
+        if (!(pp_member_offset_order[i]->flags & SPV_REFLECT_VARIABLE_FLAGS_UNUSED))
+          pp_filtered[work_count++] = pp_member_offset_order[i];
+      }
+      pp_work = pp_filtered;
+    }
+  }
+
+  // Parse padded size using offset difference for all members except the last.
+  for (uint32_t i = 0; i + 1 < work_count; ++i) {
+    SpvReflectBlockVariable* p_member_var = pp_work[i];
+    SpvReflectBlockVariable* p_next_member_var = pp_work[i + 1];
     p_member_var->padded_size = p_next_member_var->offset - p_member_var->offset;
     if (p_member_var->size > p_member_var->padded_size) {
       p_member_var->size = p_member_var->padded_size;
@@ -3015,19 +3040,21 @@ static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p
     }
   }
 
-  // ...last entry just gets rounded up to near multiple of SPIRV_DATA_ALIGNMENT, which is 16 and
-  // subtract the offset.
-  // last entry == entry with largest offset value
-  SpvReflectBlockVariable* p_last_member_var = pp_member_offset_order[p_var->member_count - 1];
-  p_last_member_var->padded_size =
-      RoundUp(p_last_member_var->offset + p_last_member_var->size, SPIRV_DATA_ALIGNMENT) - p_last_member_var->offset;
-  if (p_last_member_var->size > p_last_member_var->padded_size) {
-    p_last_member_var->size = p_last_member_var->padded_size;
-  }
-  if (is_parent_rta) {
-    p_last_member_var->padded_size = p_last_member_var->size;
+  // Last entry: round up to alignment, or use natural size when filtered.
+  SpvReflectBlockVariable* p_last_member_var = NULL;
+  if (work_count > 0) {
+    p_last_member_var = pp_work[work_count - 1];
+    p_last_member_var->padded_size =
+        RoundUp(p_last_member_var->offset + p_last_member_var->size, SPIRV_DATA_ALIGNMENT) - p_last_member_var->offset;
+    if (p_last_member_var->size > p_last_member_var->padded_size) {
+      p_last_member_var->size = p_last_member_var->padded_size;
+    }
+    if (is_parent_rta) {
+      p_last_member_var->padded_size = p_last_member_var->size;
+    }
   }
 
+  SafeFree(pp_filtered);
   SafeFree(pp_member_offset_order);
 
   // If buffer ref, sizes are same as uint64_t
@@ -3037,8 +3064,10 @@ static SpvReflectResult ParseDescriptorBlockVariableSizes(SpvReflectPrvParser* p
   }
 
   // @TODO validate this with assertion
-  p_var->size = p_last_member_var->offset + p_last_member_var->padded_size;
-  p_var->padded_size = p_var->size;
+  if (IsNotNull(p_last_member_var)) {
+    p_var->size = p_last_member_var->offset + p_last_member_var->padded_size;
+    p_var->padded_size = p_var->size;
+  }
 
   return SPV_REFLECT_RESULT_SUCCESS;
 }
@@ -3221,7 +3250,7 @@ static SpvReflectResult ParseDescriptorBlocks(SpvReflectPrvParser* p_parser, Spv
     p_descriptor->block.name = p_descriptor->name;
 
     bool is_parent_rta = (p_descriptor->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-    result = ParseDescriptorBlockVariableSizes(p_parser, p_module, true, false, is_parent_rta, &p_descriptor->block);
+    result = ParseDescriptorBlockVariableSizes(p_parser, p_module, true, false, is_parent_rta, false, &p_descriptor->block);
     if (result != SPV_REFLECT_RESULT_SUCCESS) {
       return result;
     }
@@ -4598,15 +4627,22 @@ static SpvReflectResult ParsePushConstantBlocks(SpvReflectPrvParser* p_parser, S
     }
 
     p_push_constant->name = p_node->name;
-    result = ParseDescriptorBlockVariableSizes(p_parser, p_module, true, false, true, p_push_constant);
+        bool pc_filter_by_usage = (p_module->push_constant_block_count > 1);
+    result = ParseDescriptorBlockVariableSizes(p_parser, p_module, true, false, true,
+                                               pc_filter_by_usage, p_push_constant);
     if (result != SPV_REFLECT_RESULT_SUCCESS) {
       return result;
     }
 
-    // Get minimum offset for whole Push Constant block
+    // Get minimum offset for whole Push Constant block.
+    // When multiple blocks share a struct type only consider used members.
     // It is not valid SPIR-V to have an empty Push Constant Block
     p_push_constant->offset = UINT32_MAX;
     for (uint32_t k = 0; k < p_push_constant->member_count; ++k) {
+      if (p_module->push_constant_block_count > 1 &&
+          (p_push_constant->members[k].flags & SPV_REFLECT_VARIABLE_FLAGS_UNUSED)) {
+        continue;
+      }
       const uint32_t member_offset = p_push_constant->members[k].offset;
       p_push_constant->offset = Min(p_push_constant->offset, member_offset);
     }
@@ -5988,6 +6024,28 @@ const SpvReflectBlockVariable* spvReflectGetEntryPointPushConstantBlock(const Sp
   }
   return p_push_constant;
 }
+
+bool spvReflectBlockVariableRangeOverlap(
+    const SpvReflectBlockVariable* p_block_a,
+    const SpvReflectBlockVariable* p_block_b,
+    uint32_t*                      p_overlap_start,
+    uint32_t*                      p_overlap_end)
+{
+  if (IsNull(p_block_a) || IsNull(p_block_b)) {
+    return false;
+  }
+  const uint32_t a_start = p_block_a->offset;
+  const uint32_t a_end   = p_block_a->size;
+  const uint32_t b_start = p_block_b->offset;
+  const uint32_t b_end   = p_block_b->size;
+  const bool overlaps = (a_start < b_end) && (b_start < a_end);
+  if (overlaps) {
+    if (IsNotNull(p_overlap_start)) *p_overlap_start = Max(a_start, b_start);
+    if (IsNotNull(p_overlap_end))   *p_overlap_end   = Min(a_end, b_end);
+  }
+  return overlaps;
+}
+
 
 SpvReflectResult spvReflectChangeDescriptorBindingNumbers(SpvReflectShaderModule* p_module,
                                                           const SpvReflectDescriptorBinding* p_binding, uint32_t new_binding_number,
