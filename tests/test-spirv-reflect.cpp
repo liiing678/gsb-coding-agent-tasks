@@ -836,6 +836,7 @@ const std::vector<const char*> all_spirv_paths = {
     "../tests/glsl/storage_buffer.spv",
     "../tests/glsl/runtime_array_of_matrices.spv",
     "../tests/glsl/texel_buffer.spv",
+    "../tests/desc_flow/desc_flow.spv",
     "../tests/graph/simple_graph.spv",
     "../tests/hlsl/append_consume.spv",
     "../tests/hlsl/array_of_structured_buffer.spv",

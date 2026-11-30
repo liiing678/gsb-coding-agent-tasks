@@ -2465,7 +2465,9 @@ static SpvReflectResult ParseDescriptorBindings(SpvReflectPrvParser* p_parser, S
       for (uint32_t dim_index = 0; dim_index < p_type->traits.array.dims_count; ++dim_index) {
         uint32_t dim_value = p_type->traits.array.dims[dim_index];
         p_descriptor->array.dims[dim_index] = dim_value;
-        p_descriptor->count *= dim_value;
+        if (dim_value != SPV_REFLECT_ARRAY_DIM_RUNTIME) {
+          p_descriptor->count *= dim_value;
+        }
       }
     }
 
@@ -3830,6 +3832,7 @@ static SpvReflectResult ParseStaticallyUsedResources(SpvReflectPrvParser* p_pars
 
   for (uint32_t i = 0; i < p_module->descriptor_binding_count; ++i) {
     SpvReflectDescriptorBinding* p_binding = &p_module->descriptor_bindings[i];
+    p_binding->accessed = 0;
     uint32_t byte_address_buffer_offset_count = 0;
 
     for (uint32_t j = 0; j < used_acessed_count; j++) {
