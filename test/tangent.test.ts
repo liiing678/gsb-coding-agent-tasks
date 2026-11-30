@@ -198,4 +198,69 @@ describe('Tangent calculations', () => {
       assert.deepEqual(properties.getTangentAtLength(-1), properties.getTangentAtLength(0))
     }
   })
+
+  test('smooth curves do not leak state across subpath boundaries', () => {
+    // Two artboards with identical cubic+smooth curves, second shifted.
+    // The smooth (S) command in each subpath must only reflect from its
+    // own preceding cubic (C), never from the previous subpath.
+    const pathA =
+      'M 100,100 C 150,50 200,150 250,100 S 350,50 400,100 ' +
+      'M 500,100 C 550,50 600,150 650,100 S 750,50 800,100'
+    const pathB =
+      'M 100,100 C 150,50 200,150 250,100 S 350,50 400,100 ' +
+      'M 600,200 C 650,150 700,250 750,200 S 850,150 900,200'
+
+    const propsA = new SVGPathProperties(pathA)
+    const propsB = new SVGPathProperties(pathB)
+
+    assert.strictEqual(
+      inDelta(propsA.getTotalLength(), propsB.getTotalLength(), 0.001),
+      true,
+      'total length must be invariant under translation'
+    )
+
+    const partsA = propsA.getParts()
+    const partsB = propsB.getParts()
+    assert.strictEqual(partsA.length, 4)
+    assert.strictEqual(partsB.length, 4)
+
+    const tanA1Start = partsA[0].getTangentAtLength(0)
+    const tanB1Start = partsB[0].getTangentAtLength(0)
+    assert.strictEqual(inDelta(tanA1Start.x, tanB1Start.x, 1e-6), true)
+    assert.strictEqual(inDelta(tanA1Start.y, tanB1Start.y, 1e-6), true)
+
+    const tanA2Start = partsA[2].getTangentAtLength(0)
+    const tanB2Start = partsB[2].getTangentAtLength(0)
+    assert.strictEqual(inDelta(tanA2Start.x, tanB2Start.x, 1e-6), true)
+    assert.strictEqual(inDelta(tanA2Start.y, tanB2Start.y, 1e-6), true)
+
+    const tanA2End = partsA[3].getTangentAtLength(partsA[3].length)
+    const tanB2End = partsB[3].getTangentAtLength(partsB[3].length)
+    assert.strictEqual(inDelta(tanA2End.x, tanB2End.x, 1e-6), true)
+    assert.strictEqual(inDelta(tanA2End.y, tanB2End.y, 1e-6), true)
+  })
+
+  test('S after M in new subpath creates independent curve, not reflected', () => {
+    const independentPath =
+      'M 100,100 C 150,50 200,150 250,100 S 350,50 400,100 ' +
+      'M 500,100 S 650,100 800,100'
+
+    const props = new SVGPathProperties(independentPath)
+    const parts = props.getParts()
+    assert.strictEqual(parts.length, 3)
+
+    const s1Details = parts[1].details
+    assert.strictEqual(s1Details[0], 'C')
+    assert.ok(inDelta(s1Details[1], 300, 0.001), 'S after C should reflect cp1')
+    assert.ok(inDelta(s1Details[2], 50, 0.001), 'S after C should reflect cp1')
+
+    const s2Details = parts[2].details
+    assert.strictEqual(s2Details[0], 'C')
+    assert.strictEqual(
+      s2Details[1], 500,
+      'S in new subpath must have cp1 at start point'
+    )
+    assert.strictEqual(s2Details[2], 100, 'S in new subpath must have cp1.y at start point')
+  })
+
 })

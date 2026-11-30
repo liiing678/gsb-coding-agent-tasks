@@ -22,6 +22,8 @@ export default class SVGPathProperties implements Properties {
         cur = [parsed[i][1], parsed[i][2]]
         ringStart = [cur[0], cur[1]]
         this.functions.push(null)
+        curve = undefined
+        prevPoint = [0, 0]
         if (i === 0) {
           this.initial_point = { x: parsed[i][1], y: parsed[i][2] }
         }
@@ -29,6 +31,8 @@ export default class SVGPathProperties implements Properties {
         cur = [parsed[i][1] + cur[0], parsed[i][2] + cur[1]]
         ringStart = [cur[0], cur[1]]
         this.functions.push(null)
+        curve = undefined
+        prevPoint = [0, 0]
         // lineTo
       } else if (parsed[i][0] === 'L') {
         this.length += Math.hypot(cur[0] - parsed[i][1], cur[1] - parsed[i][2])
